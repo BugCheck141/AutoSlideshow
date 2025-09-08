@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-
-namespace AutoSlideshow {
+﻿namespace AutoSlideshow {
 	class Updater {
 		public static int Update(string rootFolder) {
 			string dbDir = Path.Combine(rootFolder, ".autoSlideshow");
@@ -13,16 +11,18 @@ namespace AutoSlideshow {
 
 			bool isDaytime = DateTime.Now.Hour >= 3 && DateTime.Now.Hour < 15;
 
-			string lastImagePath = null;
+			string? lastDaytimeImagePath = null;
+			string? lastNighttimeImagePath = null;
 			if (File.Exists(statusPath)) {
 				var lines = File.ReadAllLines(statusPath);
 				foreach (var line in lines) {
-					if (isDaytime && line.StartsWith("last_daytime_image_path="))
-						lastImagePath = line.Substring("last_daytime_image_path=".Length);
-					else if (!isDaytime && line.StartsWith("last_nighttime_image_path="))
-						lastImagePath = line.Substring("last_nighttime_image_path=".Length);
+					if (line.StartsWith("last_daytime_image_path="))
+						lastDaytimeImagePath = line["last_daytime_image_path=".Length..];
+					else if (line.StartsWith("last_nighttime_image_path="))
+						lastNighttimeImagePath = line["last_nighttime_image_path=".Length..];
 				}
 			}
+			string? lastImagePath = isDaytime ? lastDaytimeImagePath : lastNighttimeImagePath;
 
 			var candidates = db.Where(e => isDaytime ? e.Confidence > 0.5 : e.Confidence <= 0.5)
 												 .OrderBy(e => e.Order).ToList();
@@ -50,12 +50,16 @@ namespace AutoSlideshow {
 			SetWallpaper(fullPath);
 
 			// Update status
+			if (isDaytime)
+				lastDaytimeImagePath = nextImage.Path;
+			else
+				lastNighttimeImagePath = nextImage.Path;
 			var status = new List<string>
 			{
-						$"last_runtime={DateTime.Now}",
-						$"last_daytime_image_path={(isDaytime ? nextImage.Path : lastImagePath)}",
-						$"last_nighttime_image_path={(isDaytime ? lastImagePath : nextImage.Path)}"
-				};
+				$"last_runtime={DateTime.Now}",
+				$"last_daytime_image_path={lastDaytimeImagePath}",
+				$"last_nighttime_image_path={lastNighttimeImagePath}"
+			};
 			File.WriteAllLines(statusPath, status);
 
 			Console.WriteLine($"Wallpaper updated to: {nextImage.Path},{nextImage.Confidence},{nextImage.Order}");
